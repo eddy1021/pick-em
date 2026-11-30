@@ -1688,6 +1688,161 @@ function renderPredicting(stage, snap) {
    4. Scoring Screen (Picks Frozen & Sealed; Host Enters Real Outcomes)
    ========================================================================== */
 
+function buildActualsCardsHtml(games, draftActuals) {
+  return games
+    .map((g, idx) => {
+      const a = (draftActuals && draftActuals[g.id]) || {};
+      const winA = a.winner === 'A';
+      const winB = a.winner === 'B';
+      const isDraw = a.winner === 'DRAW';
+      const isVoid = a.winner === 'VOID';
+      const hasMargin = isValidMargin(a.margin, false);
+      const isDone = isDraw || isVoid || ((winA || winB) && hasMargin);
+      const summary = isDone
+        ? formatOutcomeLabel(g, a)
+        : winA || winB
+          ? `${winA ? g.teamA : g.teamB} · enter margin`
+          : 'Enter real result';
+
+      return `
+        <article class="match-card ${isDone ? 'is-complete' : ''}" data-actual-card="${esc(g.id)}">
+          <div class="match-card-top">
+            <div class="row-gap">
+              <span class="sport-tag">${esc(g.tag)}</span>
+              <span class="section-label">Game ${idx + 1}</span>
+            </div>
+            <span class="match-pick-summary ${isDone ? 'is-set' : ''}" data-actual-summary="${esc(g.id)}">${esc(summary)}</span>
+          </div>
+
+          <div class="team-picker">
+            <button type="button" class="team-btn ${winA ? 'is-selected' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="A">${esc(g.teamA)}</button>
+            <span class="vs-label">vs</span>
+            <button type="button" class="team-btn ${winB ? 'is-selected' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="B">${esc(g.teamB)}</button>
+          </div>
+
+          <div class="margin-row" data-actual-margin-row="${esc(g.id)}" ${isDraw || isVoid ? 'hidden' : ''}>
+            <div class="margin-stepper">
+              <span class="margin-label">Won by</span>
+              <button type="button" class="step-btn" data-astep-game="${esc(g.id)}" data-astep="-1">−</button>
+              <input
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                maxlength="3"
+                class="margin-input"
+                placeholder="—"
+                aria-label="Actual winning margin for ${esc(g.teamA)} vs ${esc(g.teamB)}"
+                data-amargin-game="${esc(g.id)}"
+                value="${hasMargin ? esc(a.margin) : ''}"
+              />
+              <button type="button" class="step-btn" data-astep-game="${esc(g.id)}" data-astep="1">+</button>
+            </div>
+            <div class="margin-presets">
+              ${QUICK_MARGINS.map(
+                (m) => `<button type="button" class="preset-btn ${hasMargin && a.margin === m ? 'is-active' : ''}" data-apreset-game="${esc(g.id)}" data-apreset-val="${m}">+${m}</button>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="extra-outcome-row">
+            <button type="button" class="extra-btn ${isDraw ? 'is-active' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="DRAW">Draw (0)</button>
+            <button type="button" class="extra-btn ${isVoid ? 'is-active' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="VOID">Skip / Postponed</button>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+function bindActualsEditor(container, games, draftActuals, onChange) {
+  const syncActualVisual = (gid) => {
+    const g = games.find((x) => x.id === gid);
+    const a = draftActuals[gid] || {};
+    const winA = a.winner === 'A';
+    const winB = a.winner === 'B';
+    const isDraw = a.winner === 'DRAW';
+    const isVoid = a.winner === 'VOID';
+    const hasMargin = isValidMargin(a.margin, false);
+    const isDone = isDraw || isVoid || ((winA || winB) && hasMargin);
+
+    const card = container.querySelector(`[data-actual-card="${CSS.escape(gid)}"]`);
+    if (card) {
+      card.classList.toggle('is-complete', isDone);
+      card.querySelectorAll('[data-actual-winner]').forEach((b) => {
+        const w = b.dataset.actualWinner;
+        const active = a.winner === w;
+        if (b.classList.contains('team-btn')) b.classList.toggle('is-selected', active);
+        else b.classList.toggle('is-active', active);
+      });
+      const mRow = card.querySelector(`[data-actual-margin-row="${CSS.escape(gid)}"]`);
+      if (mRow) mRow.hidden = isDraw || isVoid;
+      const inp = card.querySelector(`[data-amargin-game="${CSS.escape(gid)}"]`);
+      if (inp && document.activeElement !== inp) inp.value = hasMargin ? String(a.margin) : '';
+      card.querySelectorAll('[data-apreset-val]').forEach((b) => {
+        b.classList.toggle('is-active', hasMargin && Number(b.dataset.apresetVal) === a.margin);
+      });
+      const sumEl = card.querySelector(`[data-actual-summary="${CSS.escape(gid)}"]`);
+      if (sumEl && g) {
+        sumEl.classList.toggle('is-set', isDone);
+        sumEl.textContent = isDone
+          ? formatOutcomeLabel(g, a)
+          : winA || winB
+            ? `${winA ? g.teamA : g.teamB} · enter margin`
+            : 'Enter real result';
+      }
+    }
+    if (onChange) onChange();
+  };
+
+  container.querySelectorAll('[data-actual-winner]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.actualGame;
+      const w = btn.dataset.actualWinner;
+      if (!draftActuals[gid]) draftActuals[gid] = {};
+      draftActuals[gid].winner = w;
+      if (w === 'DRAW' || w === 'VOID') draftActuals[gid].margin = 0;
+      else if (draftActuals[gid].margin === 0) delete draftActuals[gid].margin;
+      syncActualVisual(gid);
+    });
+  });
+
+  container.querySelectorAll('[data-astep-game]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.astepGame;
+      const d = Number(btn.dataset.astep);
+      if (!draftActuals[gid]) draftActuals[gid] = {};
+      const cur = isValidMargin(draftActuals[gid].margin, false) ? draftActuals[gid].margin : 0;
+      draftActuals[gid].margin = Math.max(MIN_MARGIN, Math.min(MAX_MARGIN, cur + d));
+      syncActualVisual(gid);
+    });
+  });
+
+  container.querySelectorAll('[data-apreset-game]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.apresetGame;
+      if (!draftActuals[gid]) draftActuals[gid] = {};
+      draftActuals[gid].margin = Number(btn.dataset.apresetVal);
+      syncActualVisual(gid);
+    });
+  });
+
+  container.querySelectorAll('[data-amargin-game]').forEach((inp) => {
+    inp.addEventListener('input', (e) => {
+      const gid = inp.dataset.amarginGame;
+      const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+      e.target.value = digits;
+      if (!draftActuals[gid]) draftActuals[gid] = {};
+      if (!digits) {
+        delete draftActuals[gid].margin;
+      } else {
+        const num = parseInt(digits, 10);
+        draftActuals[gid].margin = num >= MIN_MARGIN && num <= MAX_MARGIN ? num : undefined;
+      }
+      syncActualVisual(gid);
+    });
+  });
+}
+
 function renderScoring(stage, snap) {
   const round = getCurrentRound(snap);
   if (!round) {
@@ -1760,70 +1915,7 @@ function renderScoring(stage, snap) {
   }
 
   const checkAll = validateActualResults(round, appState.draftActuals);
-
-  const actualCardsHtml = games
-    .map((g, idx) => {
-      const a = appState.draftActuals[g.id] || {};
-      const winA = a.winner === 'A';
-      const winB = a.winner === 'B';
-      const isDraw = a.winner === 'DRAW';
-      const isVoid = a.winner === 'VOID';
-      const hasMargin = isValidMargin(a.margin, false);
-      const isDone = isDraw || isVoid || ((winA || winB) && hasMargin);
-      const summary = isDone
-        ? formatOutcomeLabel(g, a)
-        : winA || winB
-          ? `${winA ? g.teamA : g.teamB} · enter margin`
-          : 'Enter real result';
-
-      return `
-        <article class="match-card ${isDone ? 'is-complete' : ''}" data-actual-card="${esc(g.id)}">
-          <div class="match-card-top">
-            <div class="row-gap">
-              <span class="sport-tag">${esc(g.tag)}</span>
-              <span class="section-label">Game ${idx + 1}</span>
-            </div>
-            <span class="match-pick-summary ${isDone ? 'is-set' : ''}" data-actual-summary="${esc(g.id)}">${esc(summary)}</span>
-          </div>
-
-          <div class="team-picker">
-            <button type="button" class="team-btn ${winA ? 'is-selected' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="A">${esc(g.teamA)}</button>
-            <span class="vs-label">vs</span>
-            <button type="button" class="team-btn ${winB ? 'is-selected' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="B">${esc(g.teamB)}</button>
-          </div>
-
-          <div class="margin-row" data-actual-margin-row="${esc(g.id)}" ${isDraw || isVoid ? 'hidden' : ''}>
-            <div class="margin-stepper">
-              <span class="margin-label">Won by</span>
-              <button type="button" class="step-btn" data-astep-game="${esc(g.id)}" data-astep="-1">−</button>
-              <input
-                type="text"
-                inputmode="numeric"
-                pattern="[0-9]*"
-                maxlength="3"
-                class="margin-input"
-                placeholder="—"
-                aria-label="Actual winning margin for ${esc(g.teamA)} vs ${esc(g.teamB)}"
-                data-amargin-game="${esc(g.id)}"
-                value="${hasMargin ? esc(a.margin) : ''}"
-              />
-              <button type="button" class="step-btn" data-astep-game="${esc(g.id)}" data-astep="1">+</button>
-            </div>
-            <div class="margin-presets">
-              ${QUICK_MARGINS.map(
-                (m) => `<button type="button" class="preset-btn ${hasMargin && a.margin === m ? 'is-active' : ''}" data-apreset-game="${esc(g.id)}" data-apreset-val="${m}">+${m}</button>`
-              ).join('')}
-            </div>
-          </div>
-
-          <div class="extra-outcome-row">
-            <button type="button" class="extra-btn ${isDraw ? 'is-active' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="DRAW">Draw (0)</button>
-            <button type="button" class="extra-btn ${isVoid ? 'is-active' : ''}" data-actual-game="${esc(g.id)}" data-actual-winner="VOID">Skip / Postponed</button>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
+  const actualCardsHtml = buildActualsCardsHtml(games, appState.draftActuals);
 
   stage.innerHTML = `
     <div class="view-stack">
@@ -1832,11 +1924,17 @@ function renderScoring(stage, snap) {
           <span class="section-label">Round ${round.number}${round.title ? ` · ${esc(round.title)}` : ''}</span>
           ${renderStepper('scoring')}
         </div>
-        <h1 class="card-title" style="font-size:clamp(1.45rem,4vw,1.9rem);">Enter the real game results</h1>
+        <div class="row-between">
+          <h1 class="card-title" style="font-size:clamp(1.45rem,4vw,1.9rem);">Enter the real game results</h1>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-unlock-picks">
+            ${ICONS.unlock} Unlock predictions
+          </button>
+        </div>
         <div class="subtle-banner tone-gold">
           <div>
             <strong>${ICONS.lock} Picks frozen &amp; new joins closed.</strong> Fill in each actual winner and margin once the games finish, then publish to rank everyone
             ${revealPicks ? 'and reveal everyone’s picks.' : '(individual picks stay hidden — ranks &amp; scores only).'}
+            Need to let someone join or edit? Tap <strong>Unlock predictions</strong> above — picks are still completely hidden.
           </div>
         </div>
       </section>
@@ -1856,96 +1954,28 @@ function renderScoring(stage, snap) {
     </div>
   `;
 
-  const syncActualVisual = (gid) => {
-    const g = games.find((x) => x.id === gid);
-    const a = appState.draftActuals[gid] || {};
-    const winA = a.winner === 'A';
-    const winB = a.winner === 'B';
-    const isDraw = a.winner === 'DRAW';
-    const isVoid = a.winner === 'VOID';
-    const hasMargin = isValidMargin(a.margin, false);
-    const isDone = isDraw || isVoid || ((winA || winB) && hasMargin);
-
-    const card = stage.querySelector(`[data-actual-card="${CSS.escape(gid)}"]`);
-    if (card) {
-      card.classList.toggle('is-complete', isDone);
-      card.querySelectorAll('[data-actual-winner]').forEach((b) => {
-        const w = b.dataset.actualWinner;
-        const active = a.winner === w;
-        if (b.classList.contains('team-btn')) b.classList.toggle('is-selected', active);
-        else b.classList.toggle('is-active', active);
-      });
-      const mRow = card.querySelector(`[data-actual-margin-row="${CSS.escape(gid)}"]`);
-      if (mRow) mRow.hidden = isDraw || isVoid;
-      const inp = card.querySelector(`[data-amargin-game="${CSS.escape(gid)}"]`);
-      if (inp && document.activeElement !== inp) inp.value = hasMargin ? String(a.margin) : '';
-      card.querySelectorAll('[data-apreset-val]').forEach((b) => {
-        b.classList.toggle('is-active', hasMargin && Number(b.dataset.apresetVal) === a.margin);
-      });
-      const sumEl = card.querySelector(`[data-actual-summary="${CSS.escape(gid)}"]`);
-      if (sumEl && g) {
-        sumEl.classList.toggle('is-set', isDone);
-        sumEl.textContent = isDone
-          ? formatOutcomeLabel(g, a)
-          : winA || winB
-            ? `${winA ? g.teamA : g.teamB} · enter margin`
-            : 'Enter real result';
-      }
+  stage.querySelector('#btn-unlock-picks').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Unlock predictions?',
+      message:
+        'Room entry will reopen so new players can join and everyone can submit or edit their picks again. All picks remain completely hidden.',
+      confirmLabel: 'Unlock predictions',
+    });
+    if (!ok) return;
+    try {
+      await appState.transport.unlockPicks(snap.meta.code, round.id);
+      showToast('Predictions unlocked — players can join and edit picks again.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not unlock predictions.', 'error');
     }
+  });
 
+  bindActualsEditor(stage, games, appState.draftActuals, () => {
     const chk = validateActualResults(round, appState.draftActuals);
     const progEl = stage.querySelector('#actuals-progress-text');
     const pubBtn = stage.querySelector('#btn-publish-results');
     if (progEl) progEl.textContent = chk.valid ? 'All final scores entered — ready to rank!' : chk.error;
     if (pubBtn) pubBtn.disabled = !chk.valid || appState.publishingActuals;
-  };
-
-  stage.querySelectorAll('[data-actual-winner]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const gid = btn.dataset.actualGame;
-      const w = btn.dataset.actualWinner;
-      if (!appState.draftActuals[gid]) appState.draftActuals[gid] = {};
-      appState.draftActuals[gid].winner = w;
-      if (w === 'DRAW' || w === 'VOID') appState.draftActuals[gid].margin = 0;
-      else if (appState.draftActuals[gid].margin === 0) delete appState.draftActuals[gid].margin;
-      syncActualVisual(gid);
-    });
-  });
-
-  stage.querySelectorAll('[data-astep-game]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const gid = btn.dataset.astepGame;
-      const d = Number(btn.dataset.astep);
-      if (!appState.draftActuals[gid]) appState.draftActuals[gid] = {};
-      const cur = isValidMargin(appState.draftActuals[gid].margin, false) ? appState.draftActuals[gid].margin : 0;
-      appState.draftActuals[gid].margin = Math.max(MIN_MARGIN, Math.min(MAX_MARGIN, cur + d));
-      syncActualVisual(gid);
-    });
-  });
-
-  stage.querySelectorAll('[data-apreset-game]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const gid = btn.dataset.apresetGame;
-      if (!appState.draftActuals[gid]) appState.draftActuals[gid] = {};
-      appState.draftActuals[gid].margin = Number(btn.dataset.apresetVal);
-      syncActualVisual(gid);
-    });
-  });
-
-  stage.querySelectorAll('[data-amargin-game]').forEach((inp) => {
-    inp.addEventListener('input', (e) => {
-      const gid = inp.dataset.amarginGame;
-      const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
-      e.target.value = digits;
-      if (!appState.draftActuals[gid]) appState.draftActuals[gid] = {};
-      if (!digits) {
-        delete appState.draftActuals[gid].margin;
-      } else {
-        const num = parseInt(digits, 10);
-        appState.draftActuals[gid].margin = num >= MIN_MARGIN && num <= MAX_MARGIN ? num : undefined;
-      }
-      syncActualVisual(gid);
-    });
   });
 
   const pubBtn = stage.querySelector('#btn-publish-results');
@@ -2120,7 +2150,17 @@ function renderResults(stage, snap) {
         </h1>
 
         <div class="stack-sm">
-          <span class="section-label">Actual results</span>
+          <div class="row-between">
+            <div class="row-gap" style="gap:6px;">
+              <span class="section-label">Actual results</span>
+              ${round.actualsUpdatedAt ? '<span class="badge badge-neutral">Edited</span>' : ''}
+            </div>
+            ${
+              host
+                ? `<button type="button" class="btn btn-ghost btn-xs" id="btn-edit-results">${ICONS.edit} Edit results</button>`
+                : ''
+            }
+          </div>
           <div class="actuals-strip">${actualsHtml}</div>
         </div>
 
@@ -2160,6 +2200,13 @@ function renderResults(stage, snap) {
     openShareImageModal(round, picks);
   });
 
+  const editResultsBtn = stage.querySelector('#btn-edit-results');
+  if (editResultsBtn) {
+    editResultsBtn.addEventListener('click', () => {
+      openEditActualsModal(snap, round);
+    });
+  }
+
   stage.querySelector('#btn-copy-summary').addEventListener('click', async () => {
     const ok = await copyToClipboard(buildShareSummary(round, picks));
     showToast(ok ? 'Standings copied!' : 'Copy failed.', ok ? 'success' : 'error');
@@ -2180,6 +2227,7 @@ function renderResults(stage, snap) {
 }
 
 function renderHistoryCard(snap, completedRounds) {
+  const host = isHost(snap);
   const itemsHtml = completedRounds
     .map((r) => {
       const picks = (snap.picks && snap.picks[r.id]) || {};
@@ -2204,6 +2252,7 @@ function renderHistoryCard(snap, completedRounds) {
           <div class="row-gap" style="margin-top:8px;">
             <button type="button" class="btn btn-ghost btn-xs" data-save-history-img="${esc(r.id)}">${ICONS.image} Save image</button>
             <button type="button" class="btn btn-ghost btn-xs" data-copy-history="${esc(r.id)}">${ICONS.copy} Copy text</button>
+            ${host ? `<button type="button" class="btn btn-ghost btn-xs" data-edit-history-actuals="${esc(r.id)}">${ICONS.edit} Edit results</button>` : ''}
           </div>
         </details>
       `;
@@ -2236,6 +2285,83 @@ function bindHistoryActions(stage, snap) {
       const ok = await copyToClipboard(buildShareSummary(r, (snap.picks && snap.picks[rid]) || {}));
       showToast(ok ? `Round ${r.number} copied!` : 'Copy failed.', ok ? 'success' : 'error');
     });
+  });
+
+  stage.querySelectorAll('[data-edit-history-actuals]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rid = btn.dataset.editHistoryActuals;
+      const r = snap.rounds && snap.rounds[rid];
+      if (!r) return;
+      openEditActualsModal(snap, r);
+    });
+  });
+}
+
+function openEditActualsModal(snap, round) {
+  const games = getOrderedGames(round);
+  const localDraft = JSON.parse(JSON.stringify(round.actuals || {}));
+  let saving = false;
+
+  openModal({
+    title: `Edit Round ${round.number} Results`,
+    bodyHtml: `
+      <p class="text-muted" style="margin:0;">
+        Fix any incorrect game score below. Rankings and distances recalculate immediately for everyone — players’ picks stay frozen.
+      </p>
+      <div class="match-list" id="edit-actuals-list">
+        ${buildActualsCardsHtml(games, localDraft)}
+      </div>
+      <p class="text-error" id="edit-actuals-err" hidden style="margin:0;"></p>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-actuals-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-save-edited-actuals">Save &amp; Recalculate</button>
+    `,
+    onMount: ({ bodyEl, footerEl, close }) => {
+      const errEl = bodyEl.querySelector('#edit-actuals-err');
+      const saveBtn = footerEl.querySelector('#btn-save-edited-actuals');
+      const cancelBtn = footerEl.querySelector('#btn-edit-actuals-cancel');
+
+      const refreshValidity = () => {
+        const chk = validateActualResults(round, localDraft);
+        saveBtn.disabled = !chk.valid || saving;
+        if (!chk.valid) {
+          errEl.textContent = chk.error;
+          errEl.hidden = false;
+        } else {
+          errEl.hidden = true;
+        }
+      };
+
+      bindActualsEditor(bodyEl, games, localDraft, refreshValidity);
+      refreshValidity();
+
+      cancelBtn.addEventListener('click', close);
+
+      saveBtn.addEventListener('click', async () => {
+        if (saving) return;
+        const chk = validateActualResults(round, localDraft);
+        if (!chk.valid) {
+          errEl.textContent = chk.error;
+          errEl.hidden = false;
+          return;
+        }
+        saving = true;
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving…';
+        try {
+          await appState.transport.updateActuals(snap.meta.code, round.id, chk.actuals);
+          close();
+          showToast('Results updated — standings recalculated!', 'success');
+        } catch (err) {
+          saving = false;
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save & Recalculate';
+          errEl.textContent = err.message || 'Could not update results.';
+          errEl.hidden = false;
+        }
+      });
+    },
   });
 }
 

@@ -34,6 +34,7 @@ export const ICONS = {
   spark: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5l1.9 4.9 5.1 1.6-5.1 1.6L10 15.5l-1.9-4.9L3 9l5.1-1.6L10 2.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
   eye: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.7"/></svg>`,
   eyeOff: `<svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 3l14 14M8.5 5.2A7.7 7.7 0 0 1 10 5c4.7 0 7.5 5 7.5 5a13.4 13.4 0 0 1-2.5 3.1M6.3 6.5A12.9 12.9 0 0 0 2.5 10s2.8 5 7.5 5c1.1 0 2.1-.2 3-.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  edit: `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M13.8 3.6a2 2 0 0 1 2.8 2.8L7.5 15.5l-4 1 1-4 9.3-8.9Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
 export function showToast(message, tone = 'neutral', durationMs = 2600) {

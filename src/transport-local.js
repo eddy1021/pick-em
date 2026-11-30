@@ -418,6 +418,21 @@ export class LocalTransport {
     });
   }
 
+  async unlockPicks(code, roundId) {
+    this._mutate(code, (r) => {
+      if (r.meta.hostUid !== this.uid) throw new Error('Only the host can unlock predictions.');
+      const round = r.rounds && r.rounds[roundId];
+      if (!round) throw new Error('Round not found.');
+      if (round.phase !== 'scoring') throw new Error('Only locked rounds waiting for results can be unlocked.');
+      const now = Date.now();
+      round.phase = 'predicting';
+      r.meta.phase = 'predicting';
+      r.meta.locked = false;
+      r.meta.updatedAt = now;
+      return r;
+    });
+  }
+
   async saveActualsAndReveal(code, roundId, rawActuals) {
     this._mutate(code, (r) => {
       if (r.meta.hostUid !== this.uid) throw new Error('Only the host can publish results.');
@@ -432,6 +447,23 @@ export class LocalTransport {
       round.phase = 'results';
       round.revealedAt = now;
       r.meta.phase = 'results';
+      r.meta.updatedAt = now;
+      return r;
+    });
+  }
+
+  async updateActuals(code, roundId, rawActuals) {
+    this._mutate(code, (r) => {
+      if (r.meta.hostUid !== this.uid) throw new Error('Only the host can edit game results.');
+      const round = r.rounds && r.rounds[roundId];
+      if (!round) throw new Error('Round not found.');
+      if (round.phase !== 'results') throw new Error('Results can only be edited after the round is revealed.');
+      const check = validateActualResults(round, rawActuals);
+      if (!check.valid) throw new Error(check.error);
+
+      const now = Date.now();
+      round.actuals = check.actuals;
+      round.actualsUpdatedAt = now;
       r.meta.updatedAt = now;
       return r;
     });

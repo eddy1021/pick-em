@@ -103,16 +103,20 @@
               ".validate": "newData.isNumber()"
             },
             "lockedAt": {
-              ".write": "auth != null && !data.exists() && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid",
+              ".write": "auth != null && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid && root.child('pickemRooms/' + $roomCode + '/rounds/' + $roundId + '/phase').val() !== 'results'",
               ".validate": "newData.isNumber()"
             },
             "revealedAt": {
               ".write": "auth != null && !data.exists() && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid",
               ".validate": "newData.isNumber()"
             },
+            "actualsUpdatedAt": {
+              ".write": "auth != null && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid && root.child('pickemRooms/' + $roomCode + '/rounds/' + $roundId + '/phase').val() === 'results'",
+              ".validate": "newData.isNumber()"
+            },
             "phase": {
               ".write": "auth != null && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid",
-              ".validate": "(!data.exists() && newData.val() === 'predicting') || (data.val() === 'predicting' && newData.val() === 'scoring') || (data.val() === 'scoring' && newData.val() === 'results')"
+              ".validate": "(!data.exists() && newData.val() === 'predicting') || (data.val() === 'predicting' && newData.val() === 'scoring') || (data.val() === 'scoring' && newData.val() === 'predicting') || (data.val() === 'scoring' && newData.val() === 'results')"
             },
             "games": {
               "$gameId": {
@@ -127,7 +131,7 @@
               }
             },
             "actuals": {
-              ".write": "auth != null && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid && root.child('pickemRooms/' + $roomCode + '/rounds/' + $roundId + '/phase').val() === 'scoring'",
+              ".write": "auth != null && root.child('pickemRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid && (root.child('pickemRooms/' + $roomCode + '/rounds/' + $roundId + '/phase').val() === 'scoring' || root.child('pickemRooms/' + $roomCode + '/rounds/' + $roundId + '/phase').val() === 'results')",
               "$gameId": {
                 ".validate": "root.child('pickemRooms/' + $roomCode + '/rounds/' + $roundId + '/games/' + $gameId).exists() && newData.hasChildren(['winner', 'margin']) && (((newData.child('winner').val() === 'A' || newData.child('winner').val() === 'B') && newData.child('margin').isNumber() && newData.child('margin').val() >= 1 && newData.child('margin').val() <= 999 && newData.child('margin').val() % 1 === 0) || ((newData.child('winner').val() === 'DRAW' || newData.child('winner').val() === 'VOID') && newData.child('margin').val() === 0))"
               }

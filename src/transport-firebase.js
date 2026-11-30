@@ -524,6 +524,25 @@ export class FirebaseTransport {
     });
   }
 
+  async unlockPicks(code, roundId) {
+    const { get, update } = this.sdk.dbMod;
+    const clean = normalizeRoomCode(code);
+    const roundSnap = await get(this._ref(`${clean}/rounds/${roundId}`));
+    if (!roundSnap.exists()) throw new Error('Round not found.');
+    if (roundSnap.val().phase !== 'scoring') {
+      throw new Error('Only locked rounds waiting for results can be unlocked.');
+    }
+    const now = Date.now();
+    await update(this._ref(`${clean}/rounds/${roundId}`), {
+      phase: 'predicting',
+    });
+    await update(this._ref(`${clean}/meta`), {
+      phase: 'predicting',
+      locked: false,
+      updatedAt: now,
+    });
+  }
+
   async saveActualsAndReveal(code, roundId, rawActuals) {
     const { get, set, update } = this.sdk.dbMod;
     const clean = normalizeRoomCode(code);
@@ -543,6 +562,26 @@ export class FirebaseTransport {
     });
     await update(this._ref(`${clean}/meta`), {
       phase: 'results',
+      updatedAt: now,
+    });
+  }
+
+  async updateActuals(code, roundId, rawActuals) {
+    const { get, set, update } = this.sdk.dbMod;
+    const clean = normalizeRoomCode(code);
+    const roundSnap = await get(this._ref(`${clean}/rounds/${roundId}`));
+    if (!roundSnap.exists()) throw new Error('Round not found.');
+    const round = roundSnap.val();
+    if (round.phase !== 'results') throw new Error('Results can only be edited after the round is revealed.');
+    const check = validateActualResults(round, rawActuals);
+    if (!check.valid) throw new Error(check.error);
+
+    const now = Date.now();
+    await set(this._ref(`${clean}/rounds/${roundId}/actuals`), check.actuals);
+    await update(this._ref(`${clean}/rounds/${roundId}`), {
+      actualsUpdatedAt: now,
+    });
+    await update(this._ref(`${clean}/meta`), {
       updatedAt: now,
     });
   }
